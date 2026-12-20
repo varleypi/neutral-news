@@ -30,3 +30,9 @@ export const analyticsEnabled = GA_MEASUREMENT_ID !== ''
  */
 export const LIST_HOMEPAGE = 'Today\u2019s top stories'
 export const LIST_ARCHIVE = 'Archive edition'
+/** The recent-stories list under the front page's five. */
+export const LIST_RECENT = 'Recent stories'
+/** The rest of an edition, listed at the foot of one of its articles. */
+export const LIST_EDITION = 'Also in this edition'
+/** Topically matched stories at the foot of an article. */
+export const LIST_RELATED = 'Related coverage'

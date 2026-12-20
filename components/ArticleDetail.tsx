@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { NeutralArticle } from '@/lib/types'
 import ValidationBadge from './ValidationBadge'
 import AdSlot from './AdSlot'
+import ArticleFooterNav from './ArticleFooterNav'
+import type { HeadlineItem } from './HeadlineList'
 
 interface Props {
   article: NeutralArticle
@@ -12,9 +14,18 @@ interface Props {
    * redirect on every click.
    */
   originalPath?: string | null
+  /** The rest of the edition this story ran in. */
+  sameEdition?: HeadlineItem[]
+  /** Stories on the same subject from other editions. */
+  related?: HeadlineItem[]
 }
 
-export default function ArticleDetail({ article, originalPath }: Props) {
+export default function ArticleDetail({
+  article,
+  originalPath,
+  sameEdition = [],
+  related = [],
+}: Props) {
   const publishedDate = new Date(article.published_at).toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -130,6 +141,8 @@ export default function ArticleDetail({ article, originalPath }: Props) {
       )}
 
       <ValidationBadge article={article} />
+
+      <ArticleFooterNav edition={article.date} sameEdition={sameEdition} related={related} />
 
       <AdSlot slot="article-footer" format="rectangle" />
 

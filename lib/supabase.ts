@@ -173,16 +173,26 @@ export interface ArticleRef {
   id: number
   /** Needed to build the URL: article paths are `/article/<headline-slug>-<id>`. */
   headline: string
+  /** Carried for related-article scoring, which weighs it alongside the headline. */
+  topic_label: string
   date: string
   published_at: string
   last_updated_at?: string | null
 }
 
-export async function getAllArticleRefs(): Promise<ArticleRef[]> {
+/**
+ * Cached per request, because two different parts of one render want it: the
+ * sitemap lists these rows, and an article page picks the stories it links to
+ * out of them. At five stories a day the table stays in the low thousands of
+ * rows for years, and these columns are small enough that matching in memory
+ * costs less than a second round trip to the database.
+ */
+export const getAllArticleRefs = cache(async (): Promise<ArticleRef[]> => {
   if (isDemoMode) {
     return MOCK_ARTICLES.map(a => ({
       id: a.id,
       headline: a.headline,
+      topic_label: a.topic_label,
       date: a.date,
       published_at: a.published_at,
     }))
@@ -191,7 +201,7 @@ export async function getAllArticleRefs(): Promise<ArticleRef[]> {
   const supabase = getClient()
   const { data, error } = await supabase
     .from('neutral_articles')
-    .select('id, headline, date, published_at, last_updated_at')
+    .select('id, headline, topic_label, date, published_at, last_updated_at')
     .eq('validation_approved', true)
     .is('canonical_article_id', null)
     .order('published_at', { ascending: false })
@@ -202,7 +212,7 @@ export async function getAllArticleRefs(): Promise<ArticleRef[]> {
     return []
   }
   return (data ?? []) as ArticleRef[]
-}
+})
 
 export async function getLatestDate(): Promise<string> {
   if (isDemoMode) return '2026-06-03'
