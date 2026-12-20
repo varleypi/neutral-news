@@ -13,6 +13,12 @@ interface Props {
   rank: number
   /** One of the LIST_* constants in `lib/analytics`. */
   listName: string
+  /**
+   * Passed straight to `Link`. The secondary lists set it to false: Next
+   * prefetches every link that enters the viewport, and a thirty-headline
+   * list would spend that on pages almost nobody opens.
+   */
+  prefetch?: boolean
   className?: string
   children: React.ReactNode
 }
@@ -44,6 +50,7 @@ export default function ArticleLink({
   headline,
   rank,
   listName,
+  prefetch,
   className,
   children,
 }: Props) {
@@ -65,7 +72,7 @@ export default function ArticleLink({
   }
 
   return (
-    <Link href={href} className={className} onClick={handleClick}>
+    <Link href={href} prefetch={prefetch} className={className} onClick={handleClick}>
       {children}
     </Link>
   )

@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
 import { notFound, permanentRedirect } from 'next/navigation'
-import { getArticle, getTodaysArticles, getLatestDate } from '@/lib/supabase'
+import { getArticle, getTodaysArticles, getLatestDate, getAllArticleRefs } from '@/lib/supabase'
 import { canonical, alternatesFor, SITE_NAME } from '@/lib/site'
 import { articlePath, articleSlug, parseArticleParam } from '@/lib/slug'
 import { breadcrumbSchema, newsArticleSchema, ogImagePath } from '@/lib/schema'
+import { relatedArticles } from '@/lib/related'
 import JsonLd from '@/components/JsonLd'
 import ArticleDetail from '@/components/ArticleDetail'
 
@@ -99,6 +100,15 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
     ? await resolveCanonicalPath(article.canonical_article_id)
     : null
 
+  // What this page links on to. Both lists come out of one cached query: the
+  // rest of the edition this story ran in, and the closest stories by subject
+  // from every other edition. Without them an article page is a dead end —
+  // one inbound internal link, none going out — which is most of the reason
+  // the archive sat in Google's "discovered, not indexed" pile.
+  const index = await getAllArticleRefs()
+  const sameEdition = index.filter(a => a.date === article.date && a.id !== article.id)
+  const related = relatedArticles(article, index)
+
   // The story sits under the edition it ran in, which is how the archive is
   // organised and how a reader reaches it without the homepage.
   const trail = breadcrumbSchema([
@@ -112,7 +122,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
     <>
       <JsonLd data={newsArticleSchema(article, originalPath)} />
       <JsonLd data={trail} />
-      <ArticleDetail article={article} originalPath={originalPath} />
+      <ArticleDetail
+        article={article}
+        originalPath={originalPath}
+        sameEdition={sameEdition}
+        related={related}
+      />
     </>
   )
 }

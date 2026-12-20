@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { getTodaysArticles, getLatestDate, isDemoMode } from '@/lib/supabase'
+import { getTodaysArticles, getLatestDate, getAllArticleRefs, isDemoMode } from '@/lib/supabase'
 import { alternatesFor } from '@/lib/site'
+import { LIST_RECENT } from '@/lib/analytics'
 import ArticleCard from '@/components/ArticleCard'
 import AdSlot from '@/components/AdSlot'
+import HeadlineList from '@/components/HeadlineList'
 
 export const revalidate = 3600 // revalidate every hour
 
@@ -11,9 +13,24 @@ export const metadata: Metadata = {
   alternates: alternatesFor('/'),
 }
 
+/**
+ * How many earlier stories to list under today's five.
+ *
+ * The front page is the one page on this site with any standing in search, and
+ * until now it passed that on to exactly five URLs — everything else was two
+ * or three clicks away behind the archive index. Listing the last few weeks
+ * here puts them one click from the strongest page on the site.
+ */
+const RECENT_COUNT = 24
+
 export default async function HomePage() {
   const date = await getLatestDate()
   const articles = await getTodaysArticles(date)
+
+  const todaysIds = new Set(articles.map(a => a.id))
+  const recent = (await getAllArticleRefs())
+    .filter(a => !todaysIds.has(a.id))
+    .slice(0, RECENT_COUNT)
 
   const displayDate = new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', {
     weekday: 'long',
@@ -49,6 +66,21 @@ export default async function HomePage() {
             </div>
           ))}
         </div>
+      )}
+
+      {recent.length > 0 && (
+        <section className="mt-14">
+          <h2 className="text-[11px] uppercase tracking-widest text-slate-500 font-semibold mb-3 pb-2 border-b border-slate-100">
+            Earlier stories
+          </h2>
+          <HeadlineList articles={recent} listName={LIST_RECENT} showDate />
+          <Link
+            href="/archive"
+            className="mt-4 inline-block text-xs text-slate-500 hover:text-slate-900 transition-colors"
+          >
+            Every edition we have published →
+          </Link>
+        </section>
       )}
 
       <AdSlot slot="home-footer" format="horizontal" />
