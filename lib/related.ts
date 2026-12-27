@@ -93,10 +93,10 @@ function subjectTokens(article: RelatableArticle): Set<string> {
  * articles are about the same thing, a word in every story is none at all and
  * scores exactly zero.
  */
-function documentFrequency(pool: RelatableArticle[]): Map<string, number> {
+function documentFrequency(tokenSets: Set<string>[]): Map<string, number> {
   const df = new Map<string, number>()
-  for (const article of pool) {
-    for (const token of subjectTokens(article)) {
+  for (const tokens of tokenSets) {
+    for (const token of tokens) {
       df.set(token, (df.get(token) ?? 0) + 1)
     }
   }
@@ -123,14 +123,17 @@ export function relatedArticles<T extends RelatableArticle>(
   const candidates = pool.filter(a => a.id !== target.id && a.date !== target.date)
   if (candidates.length === 0) return []
 
-  const df = documentFrequency(candidates)
+  // Tokenised once and used for both passes: over a whole archive this is most
+  // of the CPU an article page spends.
+  const tokenSets = candidates.map(subjectTokens)
+  const df = documentFrequency(tokenSets)
   const total = candidates.length
   const targetTokens = subjectTokens(target)
 
   const scored: { article: T; score: number }[] = []
-  for (const article of candidates) {
+  for (const [i, article] of candidates.entries()) {
     let score = 0
-    for (const token of subjectTokens(article)) {
+    for (const token of tokenSets[i]) {
       if (!targetTokens.has(token)) continue
       const frequency = df.get(token) ?? 1
       score += Math.log(total / frequency)

@@ -8,7 +8,7 @@ import { SITE_NAME } from '@/lib/site'
  * 600px and no taller than 60px. Generating it keeps the wordmark in one place
  * — the site's own type — instead of committing a binary that drifts from it.
  */
-export const revalidate = 86400
+export const dynamic = 'force-static'
 
 export async function GET() {
   return new ImageResponse(

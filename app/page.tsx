@@ -7,7 +7,9 @@ import ArticleCard from '@/components/ArticleCard'
 import AdSlot from '@/components/AdSlot'
 import HeadlineList from '@/components/HeadlineList'
 
-export const revalidate = 3600 // revalidate every hour
+// Hourly, so a new edition shows up promptly even without the pipeline's
+// redeploy. One route, so the short window costs little.
+export const revalidate = 3600
 
 export const metadata: Metadata = {
   alternates: alternatesFor('/'),

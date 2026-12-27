@@ -1,9 +1,9 @@
 import { ImageResponse } from 'next/og'
 import { OG_SIZE, OgCard } from '@/lib/og'
 
-// The default social card. Its content never changes, so it is prerendered once
-// and refreshed a day at a time.
-export const revalidate = 86400
+// The default social card. Its content never changes, so it is prerendered at
+// build time and never regenerated.
+export const dynamic = 'force-static'
 
 export async function GET() {
   return new ImageResponse(

@@ -1,4 +1,4 @@
-import { getRecentArticles } from '@/lib/supabase'
+import { getArticlesPublishedSince } from '@/lib/supabase'
 import { articlePath } from '@/lib/slug'
 import { escapeXml, w3cDate } from '@/lib/xml'
 import { SITE_NAME, canonical } from '@/lib/site'
@@ -14,22 +14,16 @@ import { SITE_NAME, canonical } from '@/lib/site'
  *
  * Registered in robots.txt, and the file Publisher Center is pointed at.
  */
-export const revalidate = 900
+export const revalidate = 3600
 
 /** Google drops anything older than 48 hours from a news sitemap. */
 const MAX_AGE_MS = 48 * 60 * 60 * 1000
 
-/** Google's own cap for this file. Five stories a day never approaches it. */
-const MAX_ENTRIES = 1000
-
 export async function GET() {
-  const { articles, ok } = await getRecentArticles(MAX_ENTRIES)
-
   // As with the feed: an empty sitemap is a claim that nothing was published,
-  // which is worse than briefly serving the previous one from cache.
-  if (!ok) throw new Error('news-sitemap.xml: could not read recent articles')
-
-  const cutoff = Date.now() - MAX_AGE_MS
+  // which is worse than briefly serving the previous one from cache. The query
+  // throws on failure, which is what keeps the previous one up.
+  const articles = await getArticlesPublishedSince(new Date(Date.now() - MAX_AGE_MS))
 
   const entries = articles
     .map(article => ({
@@ -37,8 +31,8 @@ export async function GET() {
       published: w3cDate(article.published_at) ?? w3cDate(`${article.date}T12:00:00Z`),
     }))
     .filter(
-      ({ article, published }) =>
-        article.headline && published && new Date(published).getTime() >= cutoff
+      (entry): entry is typeof entry & { published: string } =>
+        Boolean(entry.article.headline && entry.published)
     )
     .map(({ article, published }) =>
       [
@@ -67,7 +61,7 @@ ${entries.join('\n')}
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control':
-        'public, max-age=600, s-maxage=900, stale-while-revalidate=86400, stale-if-error=604800',
+        'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800',
       'X-Content-Type-Options': 'nosniff',
     },
   })

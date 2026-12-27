@@ -3,8 +3,9 @@ import { getAllArticleRefs, getArchiveDays } from '@/lib/supabase'
 import { articlePath } from '@/lib/slug'
 import { canonical } from '@/lib/site'
 
-// Rebuild hourly alongside the rest of the site so new editions appear promptly.
-export const revalidate = 3600
+// Grows by five URLs a day. The pipeline's redeploy adds them at once, and the
+// hourly news sitemap and feed announce them in the meantime if it does not.
+export const revalidate = 21600
 
 /**
  * Served at /sitemap.xml.
