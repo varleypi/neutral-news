@@ -8,7 +8,9 @@ import { relatedArticles } from '@/lib/related'
 import JsonLd from '@/components/JsonLd'
 import ArticleDetail from '@/components/ArticleDetail'
 
-export const revalidate = 3600
+// A published story rarely changes, and one that is re-worded gets a new URL. New
+// stories do not wait for this: a URL nobody has asked for yet renders on demand.
+export const revalidate = 86400
 
 function editionLabel(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {

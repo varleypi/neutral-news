@@ -8,7 +8,8 @@ import { breadcrumbSchema } from '@/lib/schema'
 import JsonLd from '@/components/JsonLd'
 import ArticleCard from '@/components/ArticleCard'
 
-export const revalidate = 3600
+// A past edition is finished; only its "next day" link ever changes.
+export const revalidate = 86400
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 

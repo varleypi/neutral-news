@@ -3,7 +3,9 @@ import Link from 'next/link'
 import { getArchiveDays } from '@/lib/supabase'
 import { alternatesFor } from '@/lib/site'
 
-export const revalidate = 3600
+// Changes once a day. The pipeline's redeploy picks up a new edition at once;
+// this is the longest it can lag if that redeploy does not happen.
+export const revalidate = 21600
 
 export const metadata: Metadata = {
   title: 'Archive — Neutral News',

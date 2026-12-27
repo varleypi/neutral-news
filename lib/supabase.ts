@@ -2,16 +2,28 @@ import { cache } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import { NeutralArticle } from './types'
 import { MOCK_ARTICLES } from './mockData'
+import { uncachedFetch } from './uncached-fetch'
 
 const isDemoMode =
   !process.env.NEXT_PUBLIC_SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL === 'your-supabase-url'
 
+/** What PostgREST answers when `.single()` matches no row — not a failure. */
+const NO_ROWS = 'PGRST116'
+
+/*
+ * Queries throw when the database cannot be read; they never pass a failure off
+ * as "nothing found". Pages are cached for hours, so an empty front page or a
+ * 404 rendered during a brief outage would be served for hours too. When a
+ * render throws, the cached copy stays up and the next request tries again.
+ */
+
 function getClient() {
   // Frontend uses the anon (public) key only — never the service role key.
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { global: { fetch: uncachedFetch } }
   )
 }
 
@@ -29,11 +41,7 @@ export async function getTodaysArticles(date?: string): Promise<NeutralArticle[]
     .order('outlet_count', { ascending: false })
     .limit(5)
 
-  if (error) {
-    // Fail soft: an empty page beats a crashed build/deploy
-    console.error(`Failed to fetch articles: ${error.message}`)
-    return []
-  }
+  if (error) throw new Error(`Failed to fetch articles: ${error.message}`)
   return (data ?? []) as NeutralArticle[]
 }
 
@@ -58,21 +66,39 @@ export const getArticle = cache(async (id: number): Promise<NeutralArticle | nul
     .eq('validation_approved', true)
     .single()
 
-  if (error) return null
+  if (error?.code === NO_ROWS) return null
+  if (error) throw new Error(`Failed to fetch article ${id}: ${error.message}`)
   return data as NeutralArticle
 })
 
+/** The two fields a social card prints, without the article body behind them. */
+export async function getArticleCard(
+  id: number
+): Promise<Pick<NeutralArticle, 'headline' | 'topic_label'> | null> {
+  if (isDemoMode) return MOCK_ARTICLES.find(a => a.id === id) ?? null
+
+  const { data, error } = await getClient()
+    .from('neutral_articles')
+    .select('headline, topic_label')
+    .eq('id', id)
+    .eq('validation_approved', true)
+    .single()
+
+  if (error?.code === NO_ROWS) return null
+  if (error) throw new Error(`Failed to fetch card for article ${id}: ${error.message}`)
+  return data
+}
+
 /**
- * Latest articles for the RSS feed and the Google News sitemap.
+ * Latest articles for the RSS feed.
  *
  * Duplicates are excluded for the same reason they are kept out of the sitemap:
  * their pages declare a different URL as canonical, so advertising them to feed
  * readers — Spin Detector among them — would push subscribers to a page that
  * points somewhere else.
  *
- * Unlike the page queries this one reports failure rather than swallowing it.
- * An empty page is a reasonable thing to serve for a moment; an empty *feed* is
- * not — a subscriber that fetches one while the database is unreachable sees
+ * Failure is reported to the caller rather than thrown. An empty *feed* is not
+ * a reasonable thing to serve — a subscriber that fetches one while the database is unreachable sees
  * the publication go silent, and a caching proxy can hold that emptiness for as
  * long as the response says it may. Callers decide what to do with `ok: false`.
  */
@@ -97,6 +123,30 @@ export async function getRecentArticles(
   return { articles: (data ?? []) as NeutralArticle[], ok: true }
 }
 
+/**
+ * Articles published since `since`, for the Google News sitemap.
+ *
+ * Filtered in the database and limited to the columns the sitemap prints. The
+ * file covers two days, so fetching the whole archive with article bodies to
+ * discard nearly all of it was the most expensive query on the site.
+ */
+export async function getArticlesPublishedSince(since: Date): Promise<ArticleRef[]> {
+  if (isDemoMode) return MOCK_ARTICLES
+
+  const { data, error } = await getClient()
+    .from('neutral_articles')
+    .select('id, headline, topic_label, date, published_at')
+    .eq('validation_approved', true)
+    .is('canonical_article_id', null)
+    .gte('published_at', since.toISOString())
+    .order('published_at', { ascending: false })
+    // Google's own cap for the file. Five stories a day never approaches it.
+    .limit(1000)
+
+  if (error) throw new Error(`Failed to fetch newly published articles: ${error.message}`)
+  return (data ?? []) as ArticleRef[]
+}
+
 /** Every approved article for one edition date, ranked as the homepage ranks them. */
 export async function getArticlesByDate(date: string): Promise<NeutralArticle[]> {
   if (isDemoMode) return MOCK_ARTICLES
@@ -109,10 +159,7 @@ export async function getArticlesByDate(date: string): Promise<NeutralArticle[]>
     .eq('validation_approved', true)
     .order('outlet_count', { ascending: false })
 
-  if (error) {
-    console.error(`Failed to fetch articles for ${date}: ${error.message}`)
-    return []
-  }
+  if (error) throw new Error(`Failed to fetch articles for ${date}: ${error.message}`)
   return (data ?? []) as NeutralArticle[]
 }
 
@@ -143,10 +190,7 @@ export async function getArchiveDays(): Promise<ArchiveDay[]> {
     .order('outlet_count', { ascending: false })
     .limit(5000)
 
-  if (error) {
-    console.error(`Failed to fetch archive days: ${error.message}`)
-    return []
-  }
+  if (error) throw new Error(`Failed to fetch archive days: ${error.message}`)
 
   const byDate = new Map<string, string[]>()
   for (const row of (data ?? []) as { date: string; headline: string }[]) {
@@ -207,10 +251,7 @@ export const getAllArticleRefs = cache(async (): Promise<ArticleRef[]> => {
     .order('published_at', { ascending: false })
     .limit(5000)
 
-  if (error) {
-    console.error(`Failed to fetch article refs: ${error.message}`)
-    return []
-  }
+  if (error) throw new Error(`Failed to fetch article refs: ${error.message}`)
   return (data ?? []) as ArticleRef[]
 })
 
@@ -218,7 +259,7 @@ export async function getLatestDate(): Promise<string> {
   if (isDemoMode) return '2026-06-03'
 
   const supabase = getClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('neutral_articles')
     .select('date')
     .eq('validation_approved', true)
@@ -226,6 +267,9 @@ export async function getLatestDate(): Promise<string> {
     .limit(1)
     .single()
 
+  if (error && error.code !== NO_ROWS) {
+    throw new Error(`Failed to fetch the latest edition date: ${error.message}`)
+  }
   return data?.date ?? new Date().toISOString().split('T')[0]
 }
 
